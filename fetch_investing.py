@@ -278,6 +278,12 @@ def main():
     raw_posts = fetch_posts()
     print(f"\nFiltering {len(raw_posts)} posts for stock discussions …")
 
+    # Build post_id -> title lookup for enriching comments
+    post_title_lookup: dict[str, str] = {
+        post.get("id", ""): (post.get("title", "") or "")
+        for post in raw_posts
+    }
+
     post_kept = 0
     for post in raw_posts:
         title    = post.get("title", "") or ""
@@ -286,7 +292,7 @@ def main():
             row = {f: post.get(f, "") for f in COMBINED_FIELDS}
             row["type"]         = "post"
             row["created_date"] = ts_to_date(post.get("created_utc"))
-            row["post_title"]   = title   # mirror title into shared post_title col
+            row["post_title"]   = title
             writer.writerow(row)
             post_kept += 1
 
@@ -301,8 +307,11 @@ def main():
 
     comment_kept = 0
     for comment in raw_comments:
-        body       = comment.get("body", "") or ""
-        post_title = comment.get("link_title", "") or ""
+        body    = comment.get("body", "") or ""
+        # link_id is "t3_<post_id>" — strip prefix to look up title
+        link_id = comment.get("link_id", "") or ""
+        post_id = link_id[3:] if link_id.startswith("t3_") else link_id
+        post_title = post_title_lookup.get(post_id, "")
         if is_stock_discussion(post_title, "", body):
             row = {f: comment.get(f, "") for f in COMBINED_FIELDS}
             row["type"]         = "comment"
